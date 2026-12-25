@@ -150,3 +150,32 @@ Secure communication (TLS)
 Integration with industrial protocols (Modbus/OPC)
 
 Advanced monitoring dashboard
+
+## 12. Binary Packet Format
+
+Implemented and tested in `protocol/`. The server and client still use the text format from section 3.
+
+| Field | Size | Meaning |
+|---|---|---|
+| Start | 1 byte | Always 0xAA |
+| Length | 1 byte | Number of data bytes, 0 to 32 |
+| Type | 1 byte | 1 = sensor reading |
+| Data | Length bytes | Depends on the type |
+| CRC | 2 bytes | CRC-16/CCITT-FALSE of length, type and data |
+
+Numbers larger than one byte are sent high byte first.
+
+Data of a sensor reading (6 bytes):
+
+| Field | Size | Meaning |
+|---|---|---|
+| Device ID | 1 byte | 0 to 255 |
+| Temperature | 2 bytes, signed | Tenths of a degree C |
+| Pressure | 2 bytes, unsigned | Tenths of a kPa |
+| Status | 1 byte | 0 = OK, other values not defined yet |
+
+Example: device 1, -5.5 C, 101.3 kPa, status OK:
+
+```text
+AA 06 01 01 FF C9 03 F5 00 E3 2C
+```

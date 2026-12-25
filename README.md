@@ -61,7 +61,7 @@ Every message, including rejected ones, is written to `logs/device.log`. The fol
 ctest --test-dir build --output-on-failure
 ```
 
-The tests cover parsing, alert limits, and a real server on a free port with silent, disconnecting and oversized clients. [TEST_PROCEDURE.md](TEST_PROCEDURE.md) covers the manual checks, and [SPEC.md](SPEC.md) describes the message format and behaviour.
+The tests cover parsing, alert limits, binary packets, and a real server on a free port with silent, disconnecting and oversized clients. [TEST_PROCEDURE.md](TEST_PROCEDURE.md) covers the manual checks, and [SPEC.md](SPEC.md) describes the message format and behaviour.
 
 To watch the traffic in Wireshark, capture on the loopback interface with this display filter:
 
@@ -73,15 +73,16 @@ tcp.port == 8081
 
 ```text
 include/     headers
+protocol/    binary packet format in C, for the server and future device firmware
 src/         server, client, message handler, parser, logger
-tests/       parser, message handler and server tests
+tests/       parser, message handler, server and packet tests
 ```
 
 ## Limitations
 
 - The server handles one client at a time and reads one message per connection.
 - A client that sends nothing is disconnected after 5 seconds, and others wait during that time.
-- Messages have no end marker, so one that TCP splits into pieces may be misread.
+- Messages have no end marker, so one that TCP splits into pieces may be misread. The packet format in `protocol/` solves this, but the server and client do not use it yet.
 - Alert thresholds are fixed in the code.
 - Traffic is not encrypted.
 
