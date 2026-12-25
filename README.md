@@ -35,31 +35,33 @@ and replies `ACK: data received with alerts`. Messages with missing fields or in
 
 ## Build
 
-You need a C++17 compiler and Boost.Asio.
+You need a C++17 compiler, CMake 3.16 or newer, and Boost.
 
 ```bash
-mkdir -p build logs
-clang++ -std=c++17 src/server.cpp src/parser.cpp src/logger.cpp -o build/server
-clang++ -std=c++17 src/client.cpp -o build/client
-clang++ -std=c++17 tests/test_parser.cpp src/parser.cpp -o build/test_parser
+cmake -S . -B build
+cmake --build build
 ```
-
-The server writes to `logs/device.log` and skips logging if the `logs` folder doesn't exist.
 
 ## Run
 
 ```bash
-./build/server         # listens on port 8081
+./build/server         # listens on 127.0.0.1 port 8081
 ./build/client         # in a second terminal: sends six messages from three sensors
 ```
+
+Both accept an optional address and port, for example `./build/server 127.0.0.1 9000`.
+
+By default only programs on the same computer can connect. `./build/server 0.0.0.0` accepts devices from the network. There is no authentication, so only do this on a network you trust.
+
+Every message, including rejected ones, is written to `logs/device.log`. The folder is created if needed.
 
 ## Test
 
 ```bash
-./build/test_parser
+ctest --test-dir build --output-on-failure
 ```
 
-This checks parsing, required fields and number conversion for a valid message. [TEST_PROCEDURE.md](TEST_PROCEDURE.md) covers the manual checks, and [SPEC.md](SPEC.md) describes the message format and behaviour.
+The tests cover parsing, alert limits, and a real server on a free port with silent, disconnecting and oversized clients. [TEST_PROCEDURE.md](TEST_PROCEDURE.md) covers the manual checks, and [SPEC.md](SPEC.md) describes the message format and behaviour.
 
 To watch the traffic in Wireshark, capture on the loopback interface with this display filter:
 
@@ -70,14 +72,16 @@ tcp.port == 8081
 ## Project structure
 
 ```text
-include/     parser and logger headers
-src/         server, client, parser, logger
-tests/       parser test
+include/     headers
+src/         server, client, message handler, parser, logger
+tests/       parser, message handler and server tests
 ```
 
 ## Limitations
 
 - The server handles one client at a time and reads one message per connection.
+- A client that sends nothing is disconnected after 5 seconds, and others wait during that time.
+- Messages have no end marker, so one that TCP splits into pieces may be misread.
 - Alert thresholds are fixed in the code.
 - Traffic is not encrypted.
 

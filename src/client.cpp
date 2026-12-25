@@ -4,11 +4,21 @@
 #include <chrono>
 #include <vector>
 #include <boost/asio.hpp>
+#include "../include/args.h"
 
 using boost::asio::ip::tcp;
 
-int main()
+int main(int argc, char *argv[])
 {
+    std::string address = "127.0.0.1";
+    unsigned short port = 8081;
+
+    if (!parse_args(argc, argv, address, port))
+    {
+        std::cerr << "Usage: client [address] [port]\n";
+        return 1;
+    }
+
     try
     {
         std::vector<std::string> devices = {"sensor1", "sensor2", "sensor3"};
@@ -18,7 +28,7 @@ int main()
             boost::asio::io_context io_context;
 
             tcp::resolver resolver(io_context);
-            auto endpoints = resolver.resolve("127.0.0.1", "8081");
+            auto endpoints = resolver.resolve(address, std::to_string(port));
 
             tcp::socket socket(io_context);
             boost::asio::connect(socket, endpoints);
@@ -49,6 +59,7 @@ int main()
     catch (std::exception &e)
     {
         std::cerr << "Client error: " << e.what() << std::endl;
+        return 1;
     }
 
     return 0;
