@@ -22,14 +22,16 @@ else()
     add_compile_options(-Wall -Wextra)
 endif()
 
+# Plain C, so the device firmware can use the same files.
+add_library(packet STATIC protocol/packet.c)
+
 # Everything except the two main() functions, so the tests can use it too.
 add_library(device_monitor STATIC
     src/args.cpp
     src/logger.cpp
     src/message_handler.cpp
-    src/parser.cpp
     src/server.cpp)
-target_link_libraries(device_monitor PUBLIC Boost::headers Threads::Threads)
+target_link_libraries(device_monitor PUBLIC packet Boost::headers Threads::Threads)
 if(WIN32)
     target_compile_definitions(device_monitor PUBLIC _WIN32_WINNT=0x0A00)
     target_link_libraries(device_monitor PUBLIC ws2_32 mswsock)
@@ -41,18 +43,10 @@ target_link_libraries(server PRIVATE device_monitor)
 add_executable(client src/client.cpp)
 target_link_libraries(client PRIVATE device_monitor)
 
-# Plain C, so the device firmware can use the same files.
-add_library(packet STATIC protocol/packet.c)
-
 enable_testing()
-foreach(test_name test_parser test_message_handler test_server)
+foreach(test_name test_args test_packet test_message_handler test_server)
     add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE device_monitor)
     add_test(NAME ${test_name} COMMAND ${test_name})
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 30)
 endforeach()
-
-add_executable(test_packet tests/test_packet.cpp)
-target_link_libraries(test_packet PRIVATE packet)
-add_test(NAME test_packet COMMAND test_packet)
-set_tests_properties(test_packet PROPERTIES TIMEOUT 30)

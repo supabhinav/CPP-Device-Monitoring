@@ -82,6 +82,26 @@ void test_decode()
     CHECK(!reading_from_packet(&other, &reading));
 }
 
+void test_reply()
+{
+    Packet packet = {};
+    reply_to_packet(REPLY_ALERT, &packet);
+
+    PacketParser parser;
+    parser_init(&parser);
+    CHECK(feed(parser, encode(packet)).ready == 1);
+
+    uint8_t code = 0;
+    CHECK(reply_from_packet(&parser.packet, &code));
+    CHECK(code == REPLY_ALERT);
+
+    // Replies and readings must not be mixed up.
+    Reading reading = {};
+    CHECK(!reading_from_packet(&packet, &reading));
+    reading_to_packet(&reading, &packet);
+    CHECK(!reply_from_packet(&packet, &code));
+}
+
 void test_packet_sizes()
 {
     // Every allowed size, filled with start bytes to try to confuse the parser.
@@ -158,6 +178,7 @@ int main()
     test_crc();
     test_encode();
     test_decode();
+    test_reply();
     test_packet_sizes();
     test_damaged_packets();
     test_recovery();

@@ -104,6 +104,24 @@ bool reading_from_packet(const Packet *packet, Reading *reading)
     return true;
 }
 
+void reply_to_packet(uint8_t code, Packet *packet)
+{
+    packet->type = PACKET_TYPE_REPLY;
+    packet->length = REPLY_DATA_SIZE;
+    packet->data[0] = code;
+}
+
+bool reply_from_packet(const Packet *packet, uint8_t *code)
+{
+    if (packet->type != PACKET_TYPE_REPLY || packet->length != REPLY_DATA_SIZE)
+    {
+        return false;
+    }
+
+    *code = packet->data[0];
+    return true;
+}
+
 void parser_init(PacketParser *parser)
 {
     memset(parser, 0, sizeof(*parser));

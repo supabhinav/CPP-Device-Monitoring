@@ -1,23 +1,31 @@
 #ifndef MESSAGE_HANDLER_H
 #define MESSAGE_HANDLER_H
 
-#include <map>
+#include <cstdint>
 #include <string>
 #include <vector>
+#include "../protocol/packet.h"
 
-const int MAX_TEMP = 35;
-const int MAX_PRESSURE = 110;
+// In tenths, like the values in a Reading.
+const int MAX_TEMPERATURE = 350; // 35.0 C
+const int MAX_PRESSURE = 1100;   // 110.0 kPa
 
 struct MessageResult
 {
     bool valid = false;
-    std::string error;                       // set when valid is false
-    std::map<std::string, std::string> data; // the parsed fields
+    std::string error;    // set when valid is false
+    Reading reading = {}; // set when valid is true
     std::vector<std::string> alerts;
-    std::string response;                    // the reply for the client
+    uint8_t reply = REPLY_ERROR; // the code to send back
 };
 
-// Parses and checks one message. Does no networking, so it is easy to test.
-MessageResult handle_message(const std::string &message);
+// Checks one packet. Does no networking, so it is easy to test.
+MessageResult handle_packet(const Packet &packet);
+
+// The result for something that cannot be accepted.
+MessageResult reject(const std::string &error);
+
+// For example "DEVICE: 1, TEMP: -5.5 C, PRESSURE: 101.3 kPa, STATUS: 0".
+std::string describe_reading(const Reading &reading);
 
 #endif

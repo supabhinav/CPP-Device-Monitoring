@@ -26,6 +26,13 @@ extern "C" {
 #define PACKET_TYPE_READING 1
 #define READING_DATA_SIZE 6
 
+/* The server's answer. Its data is one of the REPLY_ codes. */
+#define PACKET_TYPE_REPLY 2
+#define REPLY_DATA_SIZE 1
+#define REPLY_OK 0
+#define REPLY_ALERT 1 /* reading accepted, but it raised an alert */
+#define REPLY_ERROR 2 /* packet not accepted */
+
 typedef struct
 {
     uint8_t type;
@@ -52,6 +59,10 @@ size_t packet_encode(const Packet *packet, uint8_t *buffer, size_t buffer_size);
  * reading_from_packet returns false if the packet is not a reading. */
 void reading_to_packet(const Reading *reading, Packet *packet);
 bool reading_from_packet(const Packet *packet, Reading *reading);
+
+/* The same for a reply code. */
+void reply_to_packet(uint8_t code, Packet *packet);
+bool reply_from_packet(const Packet *packet, uint8_t *code);
 
 typedef enum
 {
