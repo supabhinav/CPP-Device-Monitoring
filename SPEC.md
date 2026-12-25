@@ -65,6 +65,12 @@ or
 
 ERROR: invalid numeric field
 
+5.3 Message Size
+
+Messages longer than 1024 bytes are rejected with:
+
+ERROR: message too long
+
 ## 6. Alert Conditions
 
 The server evaluates incoming data against predefined thresholds:
@@ -87,9 +93,13 @@ ERROR: malformed device message
 
 ERROR: invalid numeric field
 
+ERROR: message too long
+
+A client that sends nothing for 5 seconds is disconnected without a reply.
+
 ## 8. Logging
 
-All processed messages are recorded in:
+All received messages, including rejected ones, are recorded in:
 
 logs/device.log
 
@@ -99,25 +109,29 @@ Timestamp
 
 Raw message
 
-Parsed values
+Parsed values, or the reason the message was rejected
 
 Alert messages (if any)
+
+Line breaks and other unprintable characters are written as codes such as \x0A.
 
 ## 9. Network Configuration
 
 Protocol: TCP
 
-Port: 8081
+Port: 8081 by default
 
-Interface: localhost (127.0.0.1)
+Interface: localhost (127.0.0.1) by default
+
+Both can be changed with command line arguments: server [address] [port]
 
 ## 10. System Limitations
-
-Supports only localhost communication
 
 Uses synchronous socket processing
 
 Handles one client request per connection
+
+Messages have no end marker, so a message split by TCP may be misread
 
 Threshold values are hardcoded
 

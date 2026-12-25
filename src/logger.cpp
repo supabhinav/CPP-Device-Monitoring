@@ -1,6 +1,8 @@
 #include "../include/logger.h"
-#include <fstream>
 #include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
 
 std::string get_current_time()
 {
@@ -10,30 +12,73 @@ std::string get_current_time()
     return std::string(buf);
 }
 
-void write_log(const std::string &raw_message,
-               const std::map<std::string, std::string> &parsed_data,
-               const std::string &alert_message)
+std::string escape_unprintable(const std::string &text)
 {
-    std::ofstream log_file("logs/device.log", std::ios::app);
+    const char *hex = "0123456789ABCDEF";
+    std::string escaped;
 
-    if (!log_file.is_open())
+    for (unsigned char c : text)
     {
-        return;
+        if (c == '\\')
+        {
+            escaped += "\\\\";
+        }
+        else if (c >= 32 && c <= 126)
+        {
+            escaped += static_cast<char>(c);
+        }
+        else
+        {
+            escaped += "\\x";
+            escaped += hex[c >> 4];
+            escaped += hex[c & 0x0F];
+        }
     }
 
-    log_file << "[" << get_current_time() << "] "
-             << "RAW: " << raw_message << "\n";
+    return escaped;
+}
 
-    log_file << "  Parsed -> "
-             << "DEVICE: " << parsed_data.at("DEVICE") << ", "
-             << "TEMP: " << parsed_data.at("TEMP") << ", "
-             << "PRESSURE: " << parsed_data.at("PRESSURE") << ", "
-             << "STATUS: " << parsed_data.at("STATUS") << "\n";
-
-    if (!alert_message.empty())
+bool write_log(const std::string &log_path,
+               const std::string &raw_message,
+               const MessageResult &result)
+{
+    std::filesystem::path folder = std::filesystem::path(log_path).parent_path();
+    if (!folder.empty())
     {
-        log_file << "  ALERT -> " << alert_message << "\n";
+        // If this fails, opening the file below fails too.
+        std::error_code ignored;
+        std::filesystem::create_directories(folder, ignored);
+    }
+
+    std::ofstream log_file(log_path, std::ios::app);
+
+    log_file << "[" << get_current_time() << "] "
+             << "RAW: " << escape_unprintable(raw_message) << "\n";
+
+    if (result.valid)
+    {
+        log_file << "  Parsed -> "
+                 << "DEVICE: " << escape_unprintable(result.data.at("DEVICE")) << ", "
+                 << "TEMP: " << result.data.at("TEMP") << ", "
+                 << "PRESSURE: " << result.data.at("PRESSURE") << ", "
+                 << "STATUS: " << escape_unprintable(result.data.at("STATUS")) << "\n";
+    }
+    else
+    {
+        log_file << "  REJECTED -> " << result.error << "\n";
+    }
+
+    if (!result.alerts.empty())
+    {
+        log_file << "  ALERT -> ";
+        for (size_t i = 0; i < result.alerts.size(); i++)
+        {
+            log_file << (i > 0 ? "; " : "") << result.alerts[i];
+        }
+        log_file << "\n";
     }
 
     log_file << "\n";
+    log_file.flush();
+    return log_file.good();
 }

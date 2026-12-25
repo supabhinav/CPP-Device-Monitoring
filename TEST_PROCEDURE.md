@@ -26,32 +26,26 @@ The objective of this test procedure is to verify that the C++ Device Monitor:
 
 ## 3. Build Instructions
 
-### Compile Server
-
 ```bash
-clang++ -std=c++17 src/server.cpp src/parser.cpp src/logger.cpp -o build/server
+cmake -S . -B build
+cmake --build build
 ```
-
-Compile Client
-clang++ -std=c++17 src/client.cpp -o build/client
-Compile Parser Test
-clang++ -std=c++17 tests/test_parser.cpp src/parser.cpp -o build/test_parser
 
 ## 4. Execution Steps
 
 Step 1: Start Server
 ./build/server
 Expected output:
-Server is listening on port 8081...
+Server is listening on 127.0.0.1 port 8081...
 
 Step 2: Run Client
 Open a new terminal:
 ./build/client
 
-Step 3: Run Parser Test
-./build/test_parser
+Step 3: Run Automated Tests
+ctest --test-dir build --output-on-failure
 Expected output:
-All parser tests passed.
+100% tests passed
 
 ## 5. Test Cases
 
@@ -125,7 +119,7 @@ Expected Result
 Log file contains:
 Timestamp
 Raw message
-Parsed data
+Parsed data, or the rejection reason
 Alerts (if any)
 
 Test Case 8: Network Verification (tcpdump)
@@ -152,7 +146,7 @@ Logs are written correctly
 
 Network communication is verified
 
-Parser test passes successfully
+Automated tests pass successfully
 
 ## 7. Conclusion
 
