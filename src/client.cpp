@@ -1,12 +1,65 @@
+// Pretends to be three devices, each sending two readings.
+#include <chrono>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <thread>
-#include <chrono>
-#include <vector>
 #include <boost/asio.hpp>
 #include "../include/args.h"
+#include "../include/message_handler.h"
+#include "../protocol/packet.h"
 
 using boost::asio::ip::tcp;
+
+void send_reading(tcp::socket &socket, const Reading &reading)
+{
+    Packet packet;
+    reading_to_packet(&reading, &packet);
+
+    uint8_t bytes[PACKET_MAX_SIZE];
+    size_t size = packet_encode(&packet, bytes, sizeof(bytes));
+    boost::asio::write(socket, boost::asio::buffer(bytes, size));
+}
+
+// Waits for the server's reply and returns its code.
+uint8_t receive_reply(tcp::socket &socket)
+{
+    PacketParser parser;
+    parser_init(&parser);
+
+    while (true)
+    {
+        uint8_t byte = 0;
+        boost::asio::read(socket, boost::asio::buffer(&byte, 1));
+
+        ParseResult result = parser_feed(&parser, byte);
+        uint8_t code = 0;
+
+        if (result == PARSE_PACKET_READY && reply_from_packet(&parser.packet, &code))
+        {
+            return code;
+        }
+        if (result != PARSE_IN_PROGRESS)
+        {
+            throw std::runtime_error("unexpected reply from the server");
+        }
+    }
+}
+
+std::string describe_reply(uint8_t code)
+{
+    switch (code)
+    {
+    case REPLY_OK:
+        return "OK";
+    case REPLY_ALERT:
+        return "OK, with alerts";
+    case REPLY_ERROR:
+        return "packet not accepted";
+    default:
+        return "unknown code " + std::to_string(code);
+    }
+}
 
 int main(int argc, char *argv[])
 {
@@ -21,42 +74,27 @@ int main(int argc, char *argv[])
 
     try
     {
-        std::vector<std::string> devices = {"sensor1", "sensor2", "sensor3"};
-
         for (int i = 0; i < 6; i++)
         {
             boost::asio::io_context io_context;
-
             tcp::resolver resolver(io_context);
-            auto endpoints = resolver.resolve(address, std::to_string(port));
-
             tcp::socket socket(io_context);
-            boost::asio::connect(socket, endpoints);
+            boost::asio::connect(socket, resolver.resolve(address, std::to_string(port)));
 
-            std::string device = devices[i % devices.size()];
-            int temp = 30 + i * 2;
-            int pressure = 100 + i * 3;
+            Reading reading = {};
+            reading.device_id = static_cast<uint8_t>(i % 3 + 1);
+            reading.temperature = static_cast<int16_t>(300 + i * 20); // from 30.0 C
+            reading.pressure = static_cast<uint16_t>(1000 + i * 30);  // from 100.0 kPa
 
-            std::string message =
-                "DEVICE:" + device +
-                ";TEMP:" + std::to_string(temp) +
-                ";PRESSURE:" + std::to_string(pressure) +
-                ";STATUS:OK";
-
-            boost::asio::write(socket, boost::asio::buffer(message));
-
-            char reply[1024] = {0};
-            size_t reply_length = socket.read_some(boost::asio::buffer(reply));
-
-            std::cout << "Sent: " << message << "\n";
-            std::cout << "Server reply: ";
-            std::cout.write(reply, reply_length);
-            std::cout << "\n\n";
+            send_reading(socket, reading);
+            std::cout << "Sent: " << describe_reading(reading) << "\n";
+            std::cout << "Server reply: " << describe_reply(receive_reply(socket))
+                      << "\n" << std::endl;
 
             std::this_thread::sleep_for(std::chrono::seconds(2));
         }
     }
-    catch (std::exception &e)
+    catch (const std::exception &e)
     {
         std::cerr << "Client error: " << e.what() << std::endl;
         return 1;

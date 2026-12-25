@@ -6,8 +6,8 @@
 The objective of this test procedure is to verify that the C++ Device Monitor:
 
 - Accepts TCP connections
-- Processes valid telemetry messages
-- Rejects invalid or malformed messages
+- Processes valid readings
+- Rejects damaged or incomplete packets
 - Detects threshold violations
 - Logs system activity correctly
 - Returns appropriate responses to the client
@@ -16,7 +16,7 @@ The objective of this test procedure is to verify that the C++ Device Monitor:
 
 ## 2. Test Environment
 
-- Operating System: macOS
+- Operating System: Linux, macOS or Windows
 - Language: C++
 - Library: Boost.Asio
 - Communication Protocol: TCP
@@ -49,88 +49,38 @@ Expected output:
 
 ## 5. Test Cases
 
-Test Case 1: Valid Message Processing
+The bundled client covers cases 1 to 3. The automated tests cover all of cases 1 to 7.
 
-Input
-DEVICE:sensor1;TEMP:30;PRESSURE:100;STATUS:OK
-Expected Result
-Server parses data correctly
-No warnings generated
-Client receives:
-ACK: data received
+| # | Case | Input | Expected reply |
+|---|---|---|---|
+| 1 | Normal reading | 30.0 C, 100.0 kPa | OK |
+| 2 | High temperature | 36.0 C, 109.0 kPa | OK, with alerts |
+| 3 | Both alerts | 40.0 C, 115.0 kPa | OK, with alerts |
+| 4 | High pressure only | 35.0 C, 110.1 kPa | OK, with alerts |
+| 5 | Damaged packet | One bit changed | Packet not accepted |
+| 6 | Packet split in two | Short pause in the middle | OK |
+| 7 | Half a packet, then silence | First 5 bytes only | None, disconnected after the time limit |
 
-Test Case 2: High Temperature Alert
-
-Input
-DEVICE:sensor2;TEMP:38;PRESSURE:105;STATUS:OK
-Expected Result
-Server detects high temperature
-Output:
-WARNING: High temperature detected!
-Client receives:
-ACK: data received with alerts
-
-Test Case 3: High Pressure Alert
-
-Input
-DEVICE:sensor3;TEMP:32;PRESSURE:115;STATUS:OK
-Expected Result
-Server detects high pressure
-Output:
-WARNING: High pressure detected!
-Client receives:
-ACK: data received with alerts
-
-Test Case 4: Multiple Alerts
-
-Input
-DEVICE:sensor3;TEMP:40;PRESSURE:115;STATUS:OK
-Expected Result
-Both alerts triggered
-Output:
-WARNING: High temperature detected!
-WARNING: High pressure detected!
-Client receives:
-ACK: data received with alerts
-
-Test Case 5: Missing Field (Malformed Message)
-
-Input
-DEVICE:sensor1;TEMP:40;STATUS:OK
-Expected Result
-Server rejects message
-Client receives:
-ERROR: malformed device message
-
-Test Case 6: Invalid Numeric Value
-
-Input
-DEVICE:sensor1;TEMP:abc;PRESSURE:113;STATUS:OK
-Expected Result
-Server detects invalid numeric input
-Client receives:
-ERROR: invalid numeric field
-
-Test Case 7: Log Verification
+Test Case 8: Log Verification
 
 Action
 cat logs/device.log
 Expected Result
 Log file contains:
 Timestamp
-Raw message
-Parsed data, or the rejection reason
+Raw bytes
+The reading, or the rejection reason
 Alerts (if any)
 
-Test Case 8: Network Verification (tcpdump)
+Test Case 9: Network Verification (tcpdump)
 
-Command
-sudo tcpdump -i lo0 port 8081 -A
+Command (use lo instead of lo0 on Linux)
+sudo tcpdump -i lo0 port 8081 -X
 Expected Result
-Captured client message:
-DEVICE:sensor3;TEMP:40;PRESSURE:115;STATUS:OK
-Captured server response:
-ACK: data received with alerts
+Last packet sent by the client:
+AA 06 01 03 01 90 04 7E 00 5C 2C
+Reply from the server:
+AA 01 02 01 8D EF
 
 ## 6. Pass Criteria
 

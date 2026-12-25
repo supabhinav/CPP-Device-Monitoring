@@ -3,15 +3,15 @@
 
 #include <chrono>
 #include <string>
+#include <vector>
 #include <boost/asio.hpp>
-
-const size_t MAX_MESSAGE_SIZE = 1024;
+#include "message_handler.h"
 
 struct ServerOptions
 {
     std::string address = "127.0.0.1"; // only this computer can connect
     unsigned short port = 8081;        // 0 picks any free port
-    std::chrono::milliseconds read_timeout{5000};
+    std::chrono::milliseconds read_timeout{5000}; // to receive a whole packet
     std::string log_path = "logs/device.log";
 };
 
@@ -34,9 +34,15 @@ private:
 
     void handle_client(tcp::socket &socket);
 
-    // Reads once, giving up after read_timeout.
+    // Collects bytes until there is a packet, an error or no time left.
+    // Returns false if the client sent nothing at all.
+    bool receive_packet(tcp::socket &socket, std::vector<uint8_t> &raw_bytes,
+                        MessageResult &result);
+
+    // Reads whatever arrives next, closing the socket if nothing does.
     size_t read_with_timeout(tcp::socket &socket,
                              boost::asio::mutable_buffer buffer,
+                             std::chrono::steady_clock::time_point deadline,
                              boost::system::error_code &error);
 
     ServerOptions options_;

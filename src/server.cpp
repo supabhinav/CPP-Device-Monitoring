@@ -1,6 +1,5 @@
 #include "../include/server.h"
 #include "../include/logger.h"
-#include "../include/message_handler.h"
 #include <array>
 #include <iostream>
 #include <thread>
@@ -67,49 +66,20 @@ void Server::handle_client(tcp::socket &socket)
 {
     std::cout << "Client connected: " << socket.remote_endpoint() << "\n";
 
-    // Larger than the limit, so that messages over the limit can be noticed.
-    std::array<char, 4 * MAX_MESSAGE_SIZE> buffer;
-    boost::system::error_code error;
-    size_t length = read_with_timeout(socket, asio::buffer(buffer), error);
-
-    if (error == asio::error::timed_out)
-    {
-        std::cout << "Client sent nothing in time, disconnecting.\n";
-        return;
-    }
-    if (error == asio::error::eof)
-    {
-        std::cout << "Client disconnected without sending a message.\n";
-        return;
-    }
-    if (error)
-    {
-        throw boost::system::system_error(error);
-    }
-
-    std::string message(buffer.data(), length);
+    std::vector<uint8_t> raw_bytes;
     MessageResult result;
 
-    if (length > MAX_MESSAGE_SIZE)
+    if (!receive_packet(socket, raw_bytes, result))
     {
-        message.resize(MAX_MESSAGE_SIZE);
-        result.error = "message too long";
-        result.response = "ERROR: message too long\n";
-    }
-    else
-    {
-        result = handle_message(message);
+        std::cout << "Client sent nothing.\n";
+        return;
     }
 
-    std::cout << "Received: " << escape_unprintable(message) << "\n";
+    std::cout << "Received: " << to_hex(raw_bytes) << "\n";
 
     if (result.valid)
     {
-        std::cout << "Parsed Data:\n"
-                  << "  DEVICE   = " << escape_unprintable(result.data["DEVICE"]) << "\n"
-                  << "  TEMP     = " << result.data["TEMP"] << "\n"
-                  << "  PRESSURE = " << result.data["PRESSURE"] << "\n"
-                  << "  STATUS   = " << escape_unprintable(result.data["STATUS"]) << "\n";
+        std::cout << "Reading: " << describe_reading(result.reading) << "\n";
     }
     else
     {
@@ -121,16 +91,77 @@ void Server::handle_client(tcp::socket &socket)
         std::cout << "WARNING: " << alert << "!\n";
     }
 
-    if (!write_log(options_.log_path, message, result))
+    if (!write_log(options_.log_path, raw_bytes, result))
     {
         std::cerr << "Could not write to " << options_.log_path << "\n";
     }
 
-    asio::write(socket, asio::buffer(result.response));
+    // The socket is already closed if the client ran out of time.
+    if (socket.is_open())
+    {
+        Packet reply;
+        reply_to_packet(result.reply, &reply);
+
+        uint8_t bytes[PACKET_MAX_SIZE];
+        size_t size = packet_encode(&reply, bytes, sizeof(bytes));
+        asio::write(socket, asio::buffer(bytes, size));
+    }
+}
+
+bool Server::receive_packet(tcp::socket &socket, std::vector<uint8_t> &raw_bytes,
+                            MessageResult &result)
+{
+    // One deadline for the whole packet, so that a client cannot hold the
+    // server up by sending a byte now and then.
+    auto deadline = std::chrono::steady_clock::now() + options_.read_timeout;
+
+    PacketParser parser;
+    parser_init(&parser);
+
+    // TCP may deliver a packet in several pieces, so keep reading.
+    while (true)
+    {
+        std::array<uint8_t, 1024> buffer;
+        boost::system::error_code error;
+        size_t length = read_with_timeout(socket, asio::buffer(buffer), deadline, error);
+
+        if (error == asio::error::eof || error == asio::error::timed_out)
+        {
+            result = reject("incomplete packet");
+            return !raw_bytes.empty();
+        }
+        if (error)
+        {
+            throw boost::system::system_error(error);
+        }
+
+        for (size_t i = 0; i < length; i++)
+        {
+            raw_bytes.push_back(buffer[i]);
+
+            ParseResult parsed = parser_feed(&parser, buffer[i]);
+            if (parsed == PARSE_PACKET_READY)
+            {
+                result = handle_packet(parser.packet);
+                return true;
+            }
+            if (parsed == PARSE_ERROR)
+            {
+                result = reject("damaged packet");
+                return true;
+            }
+            if (raw_bytes.size() >= PACKET_MAX_SIZE)
+            {
+                result = reject("no packet found");
+                return true;
+            }
+        }
+    }
 }
 
 size_t Server::read_with_timeout(tcp::socket &socket,
                                  asio::mutable_buffer buffer,
+                                 std::chrono::steady_clock::time_point deadline,
                                  boost::system::error_code &error)
 {
     size_t length = 0;
@@ -143,7 +174,7 @@ size_t Server::read_with_timeout(tcp::socket &socket,
                            });
 
     io_context_.restart();
-    io_context_.run_for(options_.read_timeout);
+    io_context_.run_until(deadline);
 
     if (!io_context_.stopped())
     {

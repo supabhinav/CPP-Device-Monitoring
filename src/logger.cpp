@@ -12,34 +12,26 @@ std::string get_current_time()
     return std::string(buf);
 }
 
-std::string escape_unprintable(const std::string &text)
+std::string to_hex(const std::vector<uint8_t> &bytes)
 {
-    const char *hex = "0123456789ABCDEF";
-    std::string escaped;
+    const char *digits = "0123456789ABCDEF";
+    std::string text;
 
-    for (unsigned char c : text)
+    for (uint8_t byte : bytes)
     {
-        if (c == '\\')
+        if (!text.empty())
         {
-            escaped += "\\\\";
+            text += ' ';
         }
-        else if (c >= 32 && c <= 126)
-        {
-            escaped += static_cast<char>(c);
-        }
-        else
-        {
-            escaped += "\\x";
-            escaped += hex[c >> 4];
-            escaped += hex[c & 0x0F];
-        }
+        text += digits[byte >> 4];
+        text += digits[byte & 0x0F];
     }
 
-    return escaped;
+    return text;
 }
 
 bool write_log(const std::string &log_path,
-               const std::string &raw_message,
+               const std::vector<uint8_t> &raw_bytes,
                const MessageResult &result)
 {
     std::filesystem::path folder = std::filesystem::path(log_path).parent_path();
@@ -53,15 +45,11 @@ bool write_log(const std::string &log_path,
     std::ofstream log_file(log_path, std::ios::app);
 
     log_file << "[" << get_current_time() << "] "
-             << "RAW: " << escape_unprintable(raw_message) << "\n";
+             << "RAW: " << to_hex(raw_bytes) << "\n";
 
     if (result.valid)
     {
-        log_file << "  Parsed -> "
-                 << "DEVICE: " << escape_unprintable(result.data.at("DEVICE")) << ", "
-                 << "TEMP: " << result.data.at("TEMP") << ", "
-                 << "PRESSURE: " << result.data.at("PRESSURE") << ", "
-                 << "STATUS: " << escape_unprintable(result.data.at("STATUS")) << "\n";
+        log_file << "  Reading -> " << describe_reading(result.reading) << "\n";
     }
     else
     {

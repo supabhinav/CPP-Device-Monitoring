@@ -1,48 +1,52 @@
 #include "../include/message_handler.h"
-#include "../include/parser.h"
+#include <cstdlib>
 
 namespace
 {
-    MessageResult reject(MessageResult result, const std::string &error)
+    // 253 becomes "25.3" and -5 becomes "-0.5".
+    std::string tenths_to_text(int value)
     {
-        result.error = error;
-        result.response = "ERROR: " + error + "\n";
-        return result;
+        int size = std::abs(value);
+        return (value < 0 ? "-" : "") +
+               std::to_string(size / 10) + "." + std::to_string(size % 10);
     }
 }
 
-MessageResult handle_message(const std::string &message)
+MessageResult reject(const std::string &error)
 {
     MessageResult result;
-    result.data = parse_message(message);
+    result.error = error;
+    return result;
+}
 
-    if (!has_required_fields(result.data))
+MessageResult handle_packet(const Packet &packet)
+{
+    MessageResult result;
+
+    if (!reading_from_packet(&packet, &result.reading))
     {
-        return reject(result, "malformed device message");
+        return reject("not a sensor reading");
     }
 
-    int temp = 0;
-    int pressure = 0;
-
-    if (!safe_to_int(result.data["TEMP"], temp) ||
-        !safe_to_int(result.data["PRESSURE"], pressure))
-    {
-        return reject(result, "invalid numeric field");
-    }
-
-    if (temp > MAX_TEMP)
+    if (result.reading.temperature > MAX_TEMPERATURE)
     {
         result.alerts.push_back("High temperature detected");
     }
 
-    if (pressure > MAX_PRESSURE)
+    if (result.reading.pressure > MAX_PRESSURE)
     {
         result.alerts.push_back("High pressure detected");
     }
 
     result.valid = true;
-    result.response = result.alerts.empty()
-                          ? "ACK: data received\n"
-                          : "ACK: data received with alerts\n";
+    result.reply = result.alerts.empty() ? REPLY_OK : REPLY_ALERT;
     return result;
+}
+
+std::string describe_reading(const Reading &reading)
+{
+    return "DEVICE: " + std::to_string(reading.device_id) +
+           ", TEMP: " + tenths_to_text(reading.temperature) + " C" +
+           ", PRESSURE: " + tenths_to_text(reading.pressure) + " kPa" +
+           ", STATUS: " + std::to_string(reading.status);
 }

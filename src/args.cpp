@@ -1,5 +1,23 @@
 #include "../include/args.h"
-#include "../include/parser.h"
+#include <exception>
+
+namespace
+{
+    // Converts the whole text to a number. "80abc" is not accepted.
+    bool safe_to_int(const std::string &value, int &result)
+    {
+        try
+        {
+            size_t used = 0;
+            result = std::stoi(value, &used);
+            return used == value.size();
+        }
+        catch (const std::exception &)
+        {
+            return false;
+        }
+    }
+}
 
 bool parse_args(int argc, char *argv[], std::string &address, unsigned short &port)
 {
